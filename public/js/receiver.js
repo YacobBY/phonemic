@@ -35,6 +35,8 @@ export function startReceiver(signal, config, { myCode }) {
   let labelsKnown = false;
 
   const canRoute = 'setSinkId' in HTMLMediaElement.prototype;
+  // Firefox has its own "which speakers?" picker, and only lists outputs chosen through it.
+  const canPick = typeof navigator.mediaDevices.selectAudioOutput === 'function';
 
   // ------------------------------------------------------------ playback
 
@@ -285,6 +287,14 @@ export function startReceiver(signal, config, { myCode }) {
         if (wanted.has(sid)) notes.set(sid, 'pending');
         break;
 
+      case 'diag':
+        // The phone's log of a connection attempt that failed, for "Connection details".
+        if (!wanted.has(sid) || !Array.isArray(data.lines)) return;
+        for (const line of data.lines.slice(-80)) {
+          if (typeof line === 'string') diag('phone>', line.slice(0, 300));
+        }
+        return;
+
       case 'denied':
         if (!wanted.has(sid)) return;
         notes.set(sid, 'denied');
@@ -365,6 +375,11 @@ export function startReceiver(signal, config, { myCode }) {
   function renderSinks() {
     $('sinkSetup').hidden = labelsKnown || !canRoute;
     $('sinkChooser').hidden = !labelsKnown || !canRoute;
+    $('sinkPickBtn').hidden = !canPick;
+    if (canPick) {
+      $('sinkSetupText').textContent = 'To act as a microphone, the sound has to be sent into a virtual audio cable. Choose it as the output device.';
+      $('sinkAllowBtn').textContent = 'Choose output device';
+    }
     if (!canRoute) {
       showSinkError("This browser can't send sound to a specific device, so it can only play through the speakers. Use Chrome or Edge on the PC to make the phone a real microphone.");
       return;
@@ -398,7 +413,21 @@ export function startReceiver(signal, config, { myCode }) {
     }
   }
 
+  async function pickOutput() {
+    try {
+      const device = await navigator.mediaDevices.selectAudioOutput();
+      await refreshDevices();
+      await setSink(device.deviceId);
+    } catch (e) {
+      if (e.name !== 'NotAllowedError') showSinkError(`Couldn't choose an output device: ${e.message}`);
+    }
+    renderSinks();
+    for (const c of conns.values()) if (c.audio) play(c.audio);
+  }
+  $('sinkPickBtn').addEventListener('click', pickOutput);
+
   $('sinkAllowBtn').addEventListener('click', async () => {
+    if (canPick) return pickOutput();
     // Browsers only reveal device names to pages that have microphone permission, so ask for
     // it once and drop the stream immediately; this page never records anything on the PC.
     try {

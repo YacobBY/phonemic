@@ -66,11 +66,12 @@
     <section class="panel open">
       <h2>Where the sound goes</h2>
       <div id="sinkSetup" hidden>
-        <p class="muted">To act as a microphone, the sound has to be sent into a virtual audio cable. Let the browser list your audio devices so you can pick it.</p>
+        <p id="sinkSetupText" class="muted">To act as a microphone, the sound has to be sent into a virtual audio cable. Let the browser list your audio devices so you can pick it.</p>
         <button id="sinkAllowBtn" class="btn primary">Show my audio devices</button>
       </div>
       <div id="sinkChooser" hidden>
         <select id="sinkSelect" aria-label="Audio output device"></select>
+        <button id="sinkPickBtn" class="btn subtle" hidden>Choose another device…</button>
         <p id="sinkHint" class="muted"></p>
       </div>
       <p id="sinkError" class="error" hidden></p>

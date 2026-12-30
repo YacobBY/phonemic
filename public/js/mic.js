@@ -1,6 +1,6 @@
 // Phone side: capture the microphone and send it to the computers the user has allowed.
 
-import { $, el, setChildren, store, randomHex, hmacHex, fingerprint, authMessage, pairs, savePair, forgetPairs, serialQueue, diag, describeCandidate, watchPeer, logRoutes } from './common.js';
+import { $, el, setChildren, store, randomHex, hmacHex, fingerprint, authMessage, pairs, savePair, forgetPairs, serialQueue, diag, diagText, describeCandidate, watchPeer, logRoutes } from './common.js';
 
 /** Asks Opus for voice-friendly settings: a steady 96 kbit/s, loss recovery, 10 ms packets. */
 function tuneOpus(sdp) {
@@ -365,6 +365,8 @@ export function startMic(signal, config) {
       diag(tag, 'gave up after 20 s at stage:', conn.stage);
       await logRoutes(pc, tag);
       showError(why);
+      // Hand our side of the story to the computer, so both halves can be read in one place.
+      signal.to(conn.sid, { t: 'diag', lines: diagText().split('\n').slice(-80) });
       closeConn(conn.sid, true);
     }, 20_000);
 
