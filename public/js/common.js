@@ -36,6 +36,17 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 
+/**
+ * Replaces a container's children only if they would look different, so that a button doesn't
+ * get swapped out from under a finger just because some unrelated state was refreshed.
+ */
+export function setChildren(parent, nodes) {
+  const html = nodes.map((n) => n.outerHTML).join('');
+  if (parent.dataset.rendered === html) return;
+  parent.dataset.rendered = html;
+  parent.replaceChildren(...nodes);
+}
+
 export function randomHex(bytes) {
   const a = crypto.getRandomValues(new Uint8Array(bytes));
   return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');

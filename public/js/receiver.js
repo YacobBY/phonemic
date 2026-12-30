@@ -1,7 +1,7 @@
 // PC side: receive a phone's microphone and play it into the chosen audio output — normally a
 // virtual audio cable, whose other end every app on the PC sees as a microphone.
 
-import { $, el, store, hmacHex, fingerprint, authMessage, pairs, savePair, serialQueue } from './common.js';
+import { $, el, setChildren, store, hmacHex, fingerprint, authMessage, pairs, savePair, serialQueue } from './common.js';
 
 const VIRTUAL_CABLE = /cable input|steam streaming microphone|voicemeeter.*input|virtual/i;
 const PSEUDO_DEVICES = new Set(['default', 'communications']);
@@ -550,7 +550,7 @@ export function startReceiver(signal, config, { myCode }) {
     for (const c of conns.values()) {
       if (!mics.some((p) => p.sid === c.sid)) rows.push(rowFor(null, c));
     }
-    $('phoneList').replaceChildren(...rows);
+    setChildren($('phoneList'), rows);
 
     const live = [...conns.values()].filter((c) => c.audio && c.pc.connectionState === 'connected');
     let status;

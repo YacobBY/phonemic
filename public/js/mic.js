@@ -1,6 +1,6 @@
 // Phone side: capture the microphone and send it to the computers the user has allowed.
 
-import { $, el, store, randomHex, hmacHex, fingerprint, authMessage, pairs, savePair, forgetPairs, serialQueue } from './common.js';
+import { $, el, setChildren, store, randomHex, hmacHex, fingerprint, authMessage, pairs, savePair, forgetPairs, serialQueue } from './common.js';
 
 /** Asks Opus for voice-friendly settings: a steady 96 kbit/s, loss recovery, 10 ms packets. */
 function tuneOpus(sdp) {
@@ -443,8 +443,8 @@ export function startMic(signal, config) {
     $('micStatus').textContent = status;
     $('micHint').textContent = hint;
 
-    $('requests').replaceChildren(
-      ...[...requests.entries()].map(([sid, r]) =>
+    setChildren($('requests'),
+      [...requests.entries()].map(([sid, r]) =>
         el('div', { class: 'card' },
           el('div', { class: 'who' }, el('b', {}, r.name), el('div', { class: 'muted small' }, 'wants to use this phone as its microphone')),
           r.unverified && el('div', { class: 'warn' }, "This looks like a computer you've paired before, but it couldn't prove it. Only allow it if you just set it up again."),
@@ -472,8 +472,8 @@ export function startMic(signal, config) {
       )
     );
 
-    $('pcList').replaceChildren(
-      ...[...conns.values()].map((c) =>
+    setChildren($('pcList'),
+      [...conns.values()].map((c) =>
         el('li', { class: c.live ? 'live' : '' },
           el('div', { class: 'who' }, el('b', {}, c.name), el('span', {}, c.live ? 'Listening' : 'Connecting…')),
           el('button', { class: 'btn', onclick: () => closeConn(c.sid, true, true) }, 'Stop')

@@ -6,6 +6,7 @@
 //                             apps would really hear the phone
 //   npm test -- --static      serve only the static files from a sub-path, the way GitHub Pages
 //                             does, so devices meet through the public relays (needs internet)
+//   npm test -- --url=https://you.github.io/phonemic   test a deployed copy instead
 //   npm test -- --headed      watch it happen
 //
 // The phone's microphone is always Chrome's fake one, which beeps.
@@ -22,7 +23,8 @@ import puppeteer from 'puppeteer-core';
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const REAL_OUTPUT = process.argv.includes('--real-output');
 const HEADED = process.argv.includes('--headed');
-const STATIC = process.argv.includes('--static');
+const DEPLOYED = process.argv.find((a) => a.startsWith('--url='))?.slice(6).replace(/\/$/, '');
+const STATIC = process.argv.includes('--static') || Boolean(DEPLOYED);
 // Meeting through public relays takes a few seconds longer than through a local server.
 const TIMEOUT = STATIC ? 40_000 : 15_000;
 
@@ -129,12 +131,16 @@ function waitText(page, selector, pattern, timeout = TIMEOUT) {
 }
 
 async function clickButton(page, scope, label, timeout = TIMEOUT) {
-  const handle = await page.waitForFunction(
-    (sel, text) => [...document.querySelectorAll(`${sel} button`)].find((b) => b.textContent.trim() === text) ?? false,
+  // Found and clicked in one step inside the page, so a re-render can't slip in between.
+  await page.waitForFunction(
+    (sel, text) => {
+      const button = [...document.querySelectorAll(`${sel} button`)].find((b) => b.textContent.trim() === text);
+      button?.click();
+      return Boolean(button);
+    },
     { timeout },
     scope, label
   );
-  await handle.asElement().click();
 }
 
 /** Waits until the PC's level meter shows sound actually arriving. */
@@ -147,8 +153,8 @@ function waitForSound(page, timeout = TIMEOUT) {
 
 async function main() {
   const port = await freePort();
-  const base = STATIC ? `http://localhost:${port}/phonemic` : `http://localhost:${port}`;
-  await (STATIC ? startStatic(port) : startServer(port));
+  const base = DEPLOYED ?? (STATIC ? `http://localhost:${port}/phonemic` : `http://localhost:${port}`);
+  if (!DEPLOYED) await (STATIC ? startStatic(port) : startServer(port));
 
   const phoneBrowser = await launch('phone', { fakeDevices: true });
   // Headless Chrome discards real audio output, so the real-device run needs a window.
@@ -271,7 +277,7 @@ async function main() {
 
 let failed = false;
 try {
-  console.log(`PhoneMic end-to-end test${STATIC ? ' (static hosting, public relays)' : ''}${REAL_OUTPUT ? ' (real audio output)' : ''}`);
+  console.log(`PhoneMic end-to-end test${DEPLOYED ? ` (${DEPLOYED})` : STATIC ? ' (static hosting, public relays)' : ''}${REAL_OUTPUT ? ' (real audio output)' : ''}`);
   await main();
   console.log('PASS');
 } catch (e) {
