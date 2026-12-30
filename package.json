@@ -1,0 +1,22 @@
+{
+  "name": "phonemic",
+  "version": "0.1.0",
+  "description": "Use your phone as a PC microphone, straight from the browser.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "lan": "node server.js --lan",
+    "test": "node test/e2e.mjs"
+  },
+  "dependencies": {
+    "selfsigned": "^5.5.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0"
+  }
+}
