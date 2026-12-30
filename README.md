@@ -77,9 +77,11 @@ Things to know:
   IP could therefore see your device names and send a connection request. They can't get audio
   without your confirmation.
 - The very first pairing trusts the signaling path (as with any first-contact pairing).
-- The receiving PC should use Chrome or Edge, since choosing an output device is what routes
-  the sound into the cable. The phone side uses only standard browser features, but so far it
-  has been exercised in desktop Chrome only, not on real Android or iOS devices.
+- Use **Chrome or Edge on the PC**. Tested with a real Android phone (Chrome, Galaxy S23):
+  Chrome on the PC connects and plays; Firefox on the same PC finds the phone but its audio
+  connection fails (no route succeeds in either direction, cause not yet identified), so the
+  page shows a notice in Firefox. Firefox does connect to a phone simulated on the same machine.
+- Not yet tried on an iPhone.
 
 ## When it finds the phone but won't connect
 

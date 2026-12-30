@@ -112,6 +112,7 @@ async function boot() {
     startMic(signal, config);
   } else {
     $('pcView').hidden = false;
+    $('browserNote').hidden = !/Firefox\//.test(navigator.userAgent);
     startReceiver(signal, config, { myCode });
 
     // "localhost" means nothing to a phone, so only offer a QR code for a reachable address.
