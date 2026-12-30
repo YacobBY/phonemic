@@ -26,12 +26,21 @@ A web page can't create a Windows microphone, so the PC needs a "virtual audio c
 output whose sound comes out of a matching microphone device. Any of these work and are picked
 automatically:
 
-- **Steam** already installs one: output *Speakers (Steam Streaming Microphone)*, microphone
-  *Microphone (Steam Streaming Microphone)*.
 - **[VB-CABLE](https://vb-audio.com/Cable/)** (free): output *CABLE Input*, microphone
   *CABLE Output*.
+- **Steam** already installs one: output *Speakers (Steam Streaming Microphone)*, microphone
+  *Microphone (Steam Streaming Microphone)*. Check its format, though: this driver copies audio
+  from one end to the other without converting it, so if the two ends are set to different
+  formats everything comes out at the wrong pitch and distorted. On the machine this was
+  developed on, the output was 2 channels at 48000 Hz and the microphone 1 channel at 44100 Hz,
+  and a 1000 Hz tone arrived at 459 Hz. Setting the microphone's Format to **1 channel,
+  96000 Hz** (Windows Settings → System → Sound → the microphone) made it exact.
 
-Without one, the phone can still be played through the PC's speakers.
+The page tests the cable for you: once a cable is selected it plays a short 1000 Hz tone into it,
+listens at the microphone end, and warns if the pitch comes back wrong ("Test the cable" repeats
+it).
+
+Without a cable, the phone can still be played through the PC's speakers.
 
 ## Hosting it
 

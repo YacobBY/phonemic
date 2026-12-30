@@ -406,6 +406,8 @@ export function startReceiver(signal, config, { myCode }) {
     const current = outputs.find((d) => d.deviceId === sinkId) ?? outputs.find((d) => d.deviceId === 'default') ?? outputs[0];
     if (current) select.value = current.deviceId;
 
+    checkCable(false);
+
     const hint = $('sinkHint');
     const anyCable = realOutputs().some((d) => VIRTUAL_CABLE.test(d.label));
     if (current && VIRTUAL_CABLE.test(current.label)) {
@@ -436,6 +438,104 @@ export function startReceiver(signal, config, { myCode }) {
     for (const c of conns.values()) if (c.audio) play(c.audio);
   }
   $('sinkPickBtn').addEventListener('click', pickOutput);
+
+  // ------------------------------------------------------------ cable self-test
+
+  // Some virtual cables are set up so that their two ends disagree about the audio format; the
+  // sound then comes out at the wrong pitch and badly distorted. That can't be heard from this
+  // page, so check it: play a short 1000 Hz tone into the cable and listen at its microphone end.
+  let testing = false;
+
+  async function testCable(output) {
+    const twin = cableMicrophone(output, inputs);
+    // (Not in Firefox: listening on the cable there would mean another permission prompt.)
+    if (!twin || testing || canPick) return null;
+    testing = true;
+    const ctx = new AudioContext();
+    let mic = null;
+    const player = new Audio();
+    try {
+      mic = await navigator.mediaDevices.getUserMedia({
+        audio: { deviceId: { exact: twin.deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+      const osc = ctx.createOscillator();
+      osc.frequency.value = 1000;
+      const quiet = ctx.createGain();
+      quiet.gain.value = 0.1;
+      const out = ctx.createMediaStreamDestination();
+      osc.connect(quiet).connect(out);
+      player.srcObject = out.stream;
+      await player.setSinkId(output.deviceId);
+
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 8192;
+      analyser.smoothingTimeConstant = 0;
+      ctx.createMediaStreamSource(mic).connect(analyser);
+      // A page nobody has clicked yet may not be allowed to make sound; don't wait forever.
+      await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 500))]);
+      if (ctx.state !== 'running') return null;
+      osc.start();
+      await player.play();
+      await new Promise((r) => setTimeout(r, 900));
+
+      const bins = new Float32Array(analyser.frequencyBinCount);
+      analyser.getFloatFrequencyData(bins);
+      const hz = ctx.sampleRate / analyser.fftSize;
+      let best = Math.ceil(100 / hz);
+      for (let i = best; i < Math.min(bins.length, Math.floor(10_000 / hz)); i++) if (bins[i] > bins[best]) best = i;
+      return { heard: Math.round(best * hz), level: bins[best], microphone: twin.label };
+    } catch (e) {
+      diag('cable test failed:', e.message);
+      return null;
+    } finally {
+      player.pause();
+      player.srcObject = null;
+      mic?.getTracks().forEach((t) => t.stop());
+      ctx.close().catch(() => {});
+      testing = false;
+    }
+  }
+
+  async function checkCable(force) {
+    const current = outputs.find((d) => d.deviceId === sinkId);
+    const box = $('cableResult');
+    const isCable = Boolean(current && !PSEUDO_DEVICES.has(current.deviceId) && VIRTUAL_CABLE.test(current.label) && cableMicrophone(current, inputs));
+    $('cableTestBtn').hidden = !isCable;
+    if (!isCable) {
+      box.hidden = true;
+      return;
+    }
+    // Once per cable is enough; the tone is audible to anything listening on the virtual mic.
+    const key = `cable:${current.deviceId}`;
+    let result = force ? null : store.get(key);
+    if (!result) {
+      // Not while a phone is live: its voice would be mixed into the measurement.
+      if ([...conns.values()].some((c) => c.audio)) return;
+      result = await testCable(current);
+      if (!result) return;
+      store.set(key, result);
+      diag('cable test:', `1000 Hz came back at ${result.heard} Hz (${Math.round(result.level)} dB) on ${result.microphone}`);
+    }
+    box.hidden = false;
+    if (result.level < -80) {
+      box.className = 'small bad';
+      box.textContent = `Couldn't hear a test tone on "${result.microphone}". Check that the cable's volume isn't at zero or muted in Windows sound settings.`;
+    } else if (Math.abs(result.heard - 1000) <= 25) {
+      box.className = 'small good';
+      box.textContent = 'Cable check passed: a test tone came through at the right pitch.';
+    } else {
+      box.className = 'small bad';
+      box.replaceChildren(
+        `This cable is distorting the sound: a 1000 Hz test tone came back at ${result.heard} Hz, so your voice will sound wrong in other apps. `,
+        'Its two ends are set to different audio formats. In Windows Settings → System → Sound, open ',
+        el('b', {}, result.microphone),
+        ' and change its Format (for Steam\'s cable, "1 channel, 96000 Hz" matches its 2-channel 48000 Hz output), then press Test the cable. ',
+        'Or use ', el('a', { href: 'https://vb-audio.com/Cable/', target: '_blank', rel: 'noopener noreferrer' }, 'VB-CABLE'), ' instead.'
+      );
+    }
+  }
+
+  $('cableTestBtn').addEventListener('click', () => checkCable(true));
 
   $('sinkAllowBtn').addEventListener('click', async () => {
     if (canPick) return pickOutput();

@@ -273,6 +273,22 @@ async function main() {
   await new Promise((r) => setTimeout(r, 3500));
   await waitText(pc, '#phoneList', /Disconnected/);
   await waitText(phone, '#micStatus', /Ready/);
+
+  if (REAL_OUTPUT) {
+    log('the page\'s own cable check agrees that the pitch comes through unchanged');
+    const verdict = await pc.evaluate(async () => {
+      const box = document.querySelector('#cableResult');
+      box.textContent = '';
+      document.querySelector('#cableTestBtn').click();
+      for (let i = 0; i < 40; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        if (!box.hidden && box.textContent) return box.textContent;
+      }
+      return '(no result)';
+    });
+    console.log(`    ${verdict}`);
+    if (!/passed/.test(verdict)) throw new Error('cable check did not pass');
+  }
 }
 
 let failed = false;
