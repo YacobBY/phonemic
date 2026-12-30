@@ -17,7 +17,7 @@ import { MqttClient } from './mqtt.js';
 
 // Publishing goes to every broker that is connected and duplicates are dropped on arrival, so
 // one of them being slow or down doesn't matter.
-const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://broker-cn.emqx.io:8084/mqtt'];
 // IPv4-only services, so a phone and a PC behind the same router get the same answer even if
 // one of them prefers IPv6.
 const IP_SERVICES = ['https://api.ipify.org', 'https://ipv4.icanhazip.com'];
