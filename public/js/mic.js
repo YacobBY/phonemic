@@ -45,8 +45,10 @@ export function startMic(signal, config) {
   const inOrder = serialQueue();
 
   const opts = {
-    ns: store.get('ns', true),
-    agc: store.get('agc', true),
+    // Off by default: the raw microphone sounds most natural, and the apps people talk in
+    // (Discord, Zoom, ...) do their own clean-up. Stacking both chops words and pumps the volume.
+    ns: store.get('ns', false),
+    agc: store.get('agc', false),
     ec: store.get('ec', false),
     auto: store.get('autoStart', true),
   };

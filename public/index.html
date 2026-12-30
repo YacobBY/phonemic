@@ -16,6 +16,7 @@
     <img src="icon.svg" alt="" width="28" height="28">
     <span class="brand">PhoneMic</span>
     <span class="spacer"></span>
+    <button id="installBtn" class="chip install" hidden title="Open PhoneMic in its own window, without the browser around it">Install app</button>
     <button id="nameBtn" class="chip" title="Rename this device">
       <span id="linkDot" class="dot"></span><span id="deviceName"></span>
     </button>
@@ -46,6 +47,7 @@
 
     <details class="panel">
       <summary>Sound settings</summary>
+      <p class="muted small">All off gives the most natural sound. Turn these on only if the app you talk in doesn't clean up the sound itself.</p>
       <label class="toggle"><input type="checkbox" id="optNs"><span>Noise suppression</span></label>
       <label class="toggle"><input type="checkbox" id="optAgc"><span>Automatic volume</span></label>
       <label class="toggle"><input type="checkbox" id="optEc"><span>Echo cancellation <small>(only if the PC plays sound out loud near the phone)</small></span></label>

@@ -63,6 +63,7 @@ a { color: var(--accent-soft); }
   font-size: .85rem;
   cursor: pointer;
 }
+.chip.install { color: var(--text); border-color: var(--accent); flex: none; }
 .chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--warn); flex: none; }
 .dot.on { background: var(--ok); }

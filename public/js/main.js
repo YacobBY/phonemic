@@ -28,6 +28,23 @@ if (/^[A-Z0-9]{6,12}$/.test(scanned)) {
   history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : ''));
 }
 
+// "Install app": Chromium browsers offer to run the page in a window of its own, with a desktop
+// and Start-menu shortcut (and a home-screen icon on Android). They tell us when that is possible.
+let installPrompt = null;
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  $('installBtn').hidden = false;
+});
+addEventListener('appinstalled', () => ($('installBtn').hidden = true));
+$('installBtn').addEventListener('click', async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice.catch(() => {});
+  installPrompt = null;
+  $('installBtn').hidden = true;
+});
+
 function blocked(text) {
   $('blockedView').hidden = false;
   $('blockedText').textContent = text;

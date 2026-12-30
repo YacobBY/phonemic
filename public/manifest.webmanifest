@@ -2,6 +2,7 @@
   "name": "PhoneMic",
   "short_name": "PhoneMic",
   "description": "Use your phone as a microphone for your PC.",
+  "id": "phonemic",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
