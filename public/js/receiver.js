@@ -358,6 +358,7 @@ export function startReceiver(signal, config, { myCode }) {
   }
 
   const realOutputs = () => outputs.filter((d) => !PSEUDO_DEVICES.has(d.deviceId));
+  let triedUnlock = false;
 
   async function refreshDevices() {
     let devices = [];
@@ -367,6 +368,23 @@ export function startReceiver(signal, config, { myCode }) {
     outputs = devices.filter((d) => d.kind === 'audiooutput');
     inputs = devices.filter((d) => d.kind === 'audioinput');
     labelsKnown = outputs.some((d) => d.label);
+
+    // Chrome hides device names again on every page load until the page has opened a
+    // microphone once, even if permission was granted earlier. When it was, do that quietly
+    // instead of making the user press "Show my audio devices" each time.
+    if (!labelsKnown && !canPick && !triedUnlock) {
+      triedUnlock = true;
+      try {
+        const status = await navigator.permissions.query({ name: 'microphone' });
+        if (status.state === 'granted') {
+          const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+          s.getTracks().forEach((t) => t.stop());
+          return refreshDevices();
+        }
+      } catch {
+        // No permissions API, or no microphone: the button is still there.
+      }
+    }
 
     if (labelsKnown && !sinkId) {
       // First visit: go straight to the virtual cable if there is one.
