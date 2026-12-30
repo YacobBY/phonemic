@@ -358,7 +358,7 @@ export function startMic(signal, config) {
       // Say where it got stuck; each stage points at a different culprit.
       const why = {
         offer: `${conn.name} didn't answer. Check that its PhoneMic tab is still open, then try again.`,
-        answer: `This phone and ${conn.name} couldn't reach each other over the network. They need to be on the same Wi-Fi/network (not mobile data or a guest network), without a VPN or browser privacy setting blocking local connections.`,
+        answer: `This phone and ${conn.name} found each other, but the network won't let them talk directly. That happens on mobile data, on guest Wi-Fi, when the router keeps Wi-Fi devices apart ("client/AP isolation"), or when the two are behind different routers.`,
         network: `Reached ${conn.name}, but the secure channel never opened. Try again.`,
         channel: `Connected to ${conn.name}, but it didn't confirm the pairing. Try again.`,
       }[conn.stage];

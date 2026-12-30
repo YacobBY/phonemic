@@ -81,6 +81,24 @@ Things to know:
   the sound into the cable. The phone side uses only standard browser features, but so far it
   has been exercised in desktop Chrome only, not on real Android or iOS devices.
 
+## When it finds the phone but won't connect
+
+Finding each other goes through the internet, but the audio goes directly between the two
+devices, so they must be able to reach each other on the network. If the phone says the network
+won't let them talk directly, the usual causes are: the phone is on mobile data or a guest Wi-Fi,
+the router has "client isolation" / "AP isolation" turned on, or the PC and the phone are behind
+two different routers. A quick check is `ping <phone's IP>` from the PC; the phone's IP is listed
+under **Connection details** at the bottom of the page, which also records every route that was
+tried.
+
+Ways around it:
+
+- put both on the same ordinary (non-guest) network, or turn the isolation setting off;
+- give them a path of their own, for example the same Tailscale network on both;
+- add a TURN relay to `iceServers` in `public/config.json` (or `ICE_SERVERS` for the server), so
+  the audio is relayed over the internet when there is no direct path. It stays end-to-end
+  encrypted; the page then shows "Relayed".
+
 ## Development
 
 ```

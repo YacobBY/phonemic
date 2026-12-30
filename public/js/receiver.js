@@ -588,7 +588,7 @@ export function startReceiver(signal, config, { myCode }) {
         text = 'Pairing was reset on the phone';
         button = el('button', { class: 'btn primary', onclick: connect }, 'Pair again');
       } else if (note === 'unreachable') {
-        text = "Couldn't reach the phone over the network";
+        text = "The network won't let this computer and the phone talk directly";
         button = el('button', { class: 'btn', onclick: connect }, 'Try again');
       } else if (note === 'unverified') {
         text = "Couldn't confirm this is your paired phone";
