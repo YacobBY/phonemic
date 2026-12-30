@@ -345,30 +345,34 @@ export function startMic(signal, config) {
       if (e.candidate) signal.to(conn.sid, { t: 'ice', candidate: e.candidate.toJSON() });
     };
 
-    pc.onconnectionstatechange = () => {
+    pc.onconnectionstatechange = async () => {
       const state = pc.connectionState;
-      if (state === 'failed' || state === 'closed') closeConn(conn.sid, false);
+      if (state === 'failed' && !conn.live) await giveUp('no route worked');
+      else if (state === 'failed' || state === 'closed') closeConn(conn.sid, false);
       // A PC that also left the page is gone for good; don't wait for the slow timeout.
       else if (state === 'disconnected' && signal.open && !signal.peer(conn.sid)) closeConn(conn.sid, false);
       render();
     };
 
-    conn.timer = setTimeout(async () => {
-      if (conn.live || conns.get(conn.sid) !== conn) return;
-      // Say where it got stuck; each stage points at a different culprit.
+    // Ends an attempt that isn't getting anywhere, and says where it got stuck: each stage
+    // points at a different culprit.
+    const giveUp = async (reason) => {
+      if (conn.live || conn.gaveUp || conns.get(conn.sid) !== conn) return;
+      conn.gaveUp = true;
       const why = {
         offer: `${conn.name} didn't answer. Check that its PhoneMic tab is still open, then try again.`,
         answer: `This phone and ${conn.name} found each other, but the network won't let them talk directly. That happens on mobile data, on guest Wi-Fi, when the router keeps Wi-Fi devices apart ("client/AP isolation"), or when the two are behind different routers.`,
         network: `Reached ${conn.name}, but the secure channel never opened. Try again.`,
         channel: `Connected to ${conn.name}, but it didn't confirm the pairing. Try again.`,
       }[conn.stage];
-      diag(tag, 'gave up after 20 s at stage:', conn.stage);
+      diag(tag, `gave up (${reason}) at stage:`, conn.stage);
       await logRoutes(pc, tag);
       showError(why);
       // Hand our side of the story to the computer, so both halves can be read in one place.
       signal.to(conn.sid, { t: 'diag', lines: diagText().split('\n').slice(-80) });
       closeConn(conn.sid, true);
-    }, 20_000);
+    };
+    conn.timer = setTimeout(() => giveUp('20 s passed'), 20_000);
 
     render();
     try {

@@ -87,8 +87,8 @@ export async function logRoutes(pc, label) {
       any = true;
       const l = report.get(s.localCandidateId);
       const r = report.get(s.remoteCandidateId);
-      diag(label, 'route', `${l?.candidateType} ${l?.protocol} ${l?.address ?? '?'}`, '->', `${r?.candidateType} ${r?.address ?? '?'}:${r?.port ?? '?'}`, s.state, s.nominated ? 'nominated' : '',
-        `sent ${s.requestsSent ?? 0} got ${s.responsesReceived ?? 0}`);
+      diag(label, 'route', `${l?.candidateType} ${l?.protocol} ${l?.address ?? '?'}`, '->', `${r?.candidateType} ${r?.protocol ?? ''} ${r?.address ?? '?'}:${r?.port ?? '?'}`, s.state, s.nominated ? 'nominated' : '',
+        `checks sent ${s.requestsSent ?? '?'} answered ${s.responsesReceived ?? '?'}, bytes out ${s.bytesSent ?? '?'} in ${s.bytesReceived ?? '?'}`);
     });
     if (!any) diag(label, 'no routes were tried');
   } catch {}

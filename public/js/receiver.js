@@ -214,12 +214,7 @@ export function startReceiver(signal, config, { myCode }) {
       if (!conn.trusted && conns.get(conn.sid) === conn) {
         diag(tag, 'still not connected after 15 s');
         logRoutes(pc, tag);
-        notes.set(conn.sid, 'unreachable');
-        // Don't keep making a new phone ask its owner again and again; wait for "Try again".
-        if (!(conn.pid in pairs())) {
-          manual.delete(conn.sid);
-          held.add(conn.pid);
-        }
+        giveUp();
       }
     }, 15_000);
 
@@ -243,9 +238,25 @@ export function startReceiver(signal, config, { myCode }) {
       if (e.candidate) signal.to(conn.sid, { t: 'ice', candidate: e.candidate.toJSON() });
     };
 
-    pc.onconnectionstatechange = () => {
+    const giveUp = () => {
+      if (conn.gaveUp || conn.trusted || conns.get(conn.sid) !== conn) return;
+      conn.gaveUp = true;
+      notes.set(conn.sid, 'unreachable');
+      // Don't keep making a new phone ask its owner again and again; wait for "Try again".
+      if (!(conn.pid in pairs())) {
+        manual.delete(conn.sid);
+        held.add(conn.pid);
+      }
+    };
+
+    pc.onconnectionstatechange = async () => {
       const state = pc.connectionState;
-      if (state === 'failed' || state === 'closed') closeConn(conn.sid, false);
+      if (state === 'failed') {
+        // Record which routes were tried before the connection object is thrown away.
+        await logRoutes(pc, tag);
+        giveUp();
+        closeConn(conn.sid, false);
+      } else if (state === 'closed') closeConn(conn.sid, false);
       else if (state === 'disconnected' && signal.open && !signal.peer(conn.sid)) closeConn(conn.sid, false);
       render();
     };
