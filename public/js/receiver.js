@@ -1,7 +1,7 @@
 // PC side: receive a phone's microphone and play it into the chosen audio output — normally a
 // virtual audio cable, whose other end every app on the PC sees as a microphone.
 
-import { $, el, setChildren, store, hmacHex, fingerprint, authMessage, pairs, savePair, serialQueue } from './common.js';
+import { $, el, setChildren, store, hmacHex, fingerprint, authMessage, pairs, savePair, serialQueue, diag, describeCandidate, watchPeer, logRoutes } from './common.js';
 
 const VIRTUAL_CABLE = /cable input|steam streaming microphone|voicemeeter.*input|virtual/i;
 const PSEUDO_DEVICES = new Set(['default', 'communications']);
@@ -93,6 +93,8 @@ export function startReceiver(signal, config, { myCode }) {
     const conn = conns.get(sid);
     if (!conn) return;
     conns.delete(sid);
+    clearTimeout(conn.timer);
+    diag(`[${conn.name}]`, 'closed', sayBye ? '(by this computer)' : '(by the phone or the network)');
     if (sayBye) signal.to(sid, { t: 'bye' });
     if (conn.audio) {
       conn.audio.pause();
@@ -153,6 +155,7 @@ export function startReceiver(signal, config, { myCode }) {
         }
         savePair(conn.pid, msg.secret, conn.name);
         conn.trusted = true;
+        diag(`[${conn.name}]`, 'paired');
         sendCtl(conn, { t: 'paired' });
         await maybePlay(conn);
         break;
@@ -172,6 +175,7 @@ export function startReceiver(signal, config, { myCode }) {
           return;
         }
         conn.trusted = true;
+        diag(`[${conn.name}]`, 'verified as the paired phone');
         sendCtl(conn, { t: 'auth', mac: await hmacHex(secret, authMessage('pc', msg.nonce, theirs, mine)) });
         await maybePlay(conn);
         break;
@@ -196,10 +200,26 @@ export function startReceiver(signal, config, { myCode }) {
       dc: null, track: null, receiver: null, audio: null,
       approved: wanted.get(sid)?.approved === true,
       trusted: false, live: false, remoteMuted: false,
-      stats: null,
+      stats: null, timer: 0,
     };
     conns.set(sid, conn);
     notes.delete(sid);
+    const tag = `[${peer.name}]`;
+    diag(tag, 'offer received');
+    watchPeer(pc, tag);
+    // If it never gets anywhere, record which network routes were tried before the phone gives up.
+    conn.timer = setTimeout(() => {
+      if (!conn.trusted && conns.get(conn.sid) === conn) {
+        diag(tag, 'still not connected after 15 s');
+        logRoutes(pc, tag);
+        notes.set(conn.sid, 'unreachable');
+        // Don't keep making a new phone ask its owner again and again; wait for "Try again".
+        if (!(conn.pid in pairs())) {
+          manual.delete(conn.sid);
+          held.add(conn.pid);
+        }
+      }
+    }, 15_000);
 
     pc.ontrack = (e) => {
       conn.track = e.track;
@@ -209,6 +229,7 @@ export function startReceiver(signal, config, { myCode }) {
     };
 
     pc.ondatachannel = (e) => {
+      diag(tag, 'control channel open');
       conn.dc = e.channel;
       e.channel.onmessage = (ev) => onCtl(conn, ev.data).catch((err) => console.error(err));
       e.channel.onclose = () => {
@@ -232,7 +253,9 @@ export function startReceiver(signal, config, { myCode }) {
       await pc.setRemoteDescription({ type: 'offer', sdp });
       await pc.setLocalDescription(await pc.createAnswer());
       signal.to(sid, { t: 'answer', sdp: pc.localDescription.sdp });
+      diag(tag, 'answer sent');
     } catch (e) {
+      diag(tag, 'could not answer:', e.message);
       console.error(e);
       closeConn(sid, true);
     }
@@ -249,7 +272,13 @@ export function startReceiver(signal, config, { myCode }) {
         break;
 
       case 'ice':
-        if (conn && data.candidate) await conn.pc.addIceCandidate(data.candidate).catch(() => {});
+        if (!conn || !data.candidate) return;
+        try {
+          await conn.pc.addIceCandidate(data.candidate);
+          diag(`[${conn.name}]`, 'remote candidate:', describeCandidate(data.candidate));
+        } catch (e) {
+          diag(`[${conn.name}]`, 'remote candidate rejected:', describeCandidate(data.candidate), e.message);
+        }
         break;
 
       case 'pending':
@@ -529,6 +558,9 @@ export function startReceiver(signal, config, { myCode }) {
       } else if (note === 'repair') {
         text = 'Pairing was reset on the phone';
         button = el('button', { class: 'btn primary', onclick: connect }, 'Pair again');
+      } else if (note === 'unreachable') {
+        text = "Couldn't reach the phone over the network";
+        button = el('button', { class: 'btn', onclick: connect }, 'Try again');
       } else if (note === 'unverified') {
         text = "Couldn't confirm this is your paired phone";
         button = el('button', { class: 'btn', onclick: connect }, 'Pair again');

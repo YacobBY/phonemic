@@ -12,7 +12,7 @@
 // is why nothing is ever streamed without the Allow / Connect confirmation, and why paired
 // devices prove themselves cryptographically (see authMessage in common.js).
 
-import { randomHex } from './common.js';
+import { randomHex, diag } from './common.js';
 import { MqttClient } from './mqtt.js';
 
 // Publishing goes to every broker that is connected and duplicates are dropped on arrival, so
@@ -87,16 +87,23 @@ export class RelaySignal extends EventTarget {
   start(info) {
     this.info = { ...info };
     for (const code of info.codes ?? []) this.#addRoom(`code:${code}`, code);
-    publicIp().then((ip) => ip && this.#addRoom(`net:${ip}`, null));
+    publicIp().then((ip) => {
+      diag('relay: network room', ip ? 'joined' : 'unavailable (could not look up the public address)');
+      if (ip) this.#addRoom(`net:${ip}`, null);
+    });
 
     this.#clients = BROKERS.map((url) => {
       const client = new MqttClient(url, {
         onConnect: () => {
+          diag('relay: connected to', new URL(url).host);
           client.subscribe([...this.#rooms.values()].flatMap((r) => this.#topics(r)));
           this.#refreshStatus();
           this.#beacon();
         },
-        onClose: () => this.#refreshStatus(),
+        onClose: () => {
+          diag('relay: lost', new URL(url).host);
+          this.#refreshStatus();
+        },
         onMessage: (topic, payload) => {
           // One at a time, so messages are handled in the order they arrived.
           this.#rx = this.#rx.then(() => this.#receive(topic, payload)).catch((e) => console.error(e));

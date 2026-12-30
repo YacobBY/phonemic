@@ -47,6 +47,53 @@ export function setChildren(parent, nodes) {
   parent.replaceChildren(...nodes);
 }
 
+// ---------------------------------------------------------------- diagnostics
+
+const diagLines = [];
+
+/** Adds a line to the "Connection details" log at the bottom of the page. */
+export function diag(...parts) {
+  diagLines.push(`${new Date().toISOString().slice(11, 23)} ${parts.join(' ')}`);
+  if (diagLines.length > 300) diagLines.shift();
+  dispatchEvent(new Event('phonemic-diag'));
+}
+
+export function diagText() {
+  return diagLines.join('\n');
+}
+
+/** "host udp 192.168.0.5" from an ICE candidate line. */
+export function describeCandidate(candidate) {
+  const m = /^(?:a=)?candidate:\S+ \d+ (\S+) \d+ (\S+) \d+ typ (\S+)/.exec(candidate?.candidate ?? '');
+  return m ? `${m[3]} ${m[1].toLowerCase()} ${m[2]}` : 'end';
+}
+
+/** Logs everything a peer connection goes through while it tries to connect. */
+export function watchPeer(pc, label) {
+  pc.addEventListener('icegatheringstatechange', () => diag(label, 'gathering:', pc.iceGatheringState));
+  pc.addEventListener('iceconnectionstatechange', () => diag(label, 'ice:', pc.iceConnectionState));
+  pc.addEventListener('connectionstatechange', () => diag(label, 'connection:', pc.connectionState));
+  pc.addEventListener('icecandidate', (e) => e.candidate && diag(label, 'local candidate:', describeCandidate(e.candidate)));
+  pc.addEventListener('icecandidateerror', (e) => diag(label, 'candidate error:', e.errorCode, e.url ?? ''));
+}
+
+/** Logs which network routes were tried between the two devices, and how each ended. */
+export async function logRoutes(pc, label) {
+  try {
+    const report = await pc.getStats();
+    let any = false;
+    report.forEach((s) => {
+      if (s.type !== 'candidate-pair') return;
+      any = true;
+      const l = report.get(s.localCandidateId);
+      const r = report.get(s.remoteCandidateId);
+      diag(label, 'route', `${l?.candidateType} ${l?.protocol} ${l?.address ?? '?'}`, '->', `${r?.candidateType} ${r?.address ?? '?'}:${r?.port ?? '?'}`, s.state, s.nominated ? 'nominated' : '',
+        `sent ${s.requestsSent ?? 0} got ${s.responsesReceived ?? 0}`);
+    });
+    if (!any) diag(label, 'no routes were tried');
+  } catch {}
+}
+
 export function randomHex(bytes) {
   const a = crypto.getRandomValues(new Uint8Array(bytes));
   return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');

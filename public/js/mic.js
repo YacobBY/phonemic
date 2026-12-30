@@ -1,6 +1,6 @@
 // Phone side: capture the microphone and send it to the computers the user has allowed.
 
-import { $, el, setChildren, store, randomHex, hmacHex, fingerprint, authMessage, pairs, savePair, forgetPairs, serialQueue } from './common.js';
+import { $, el, setChildren, store, randomHex, hmacHex, fingerprint, authMessage, pairs, savePair, forgetPairs, serialQueue, diag, describeCandidate, watchPeer, logRoutes } from './common.js';
 
 /** Asks Opus for voice-friendly settings: a steady 96 kbit/s, loss recovery, 10 ms packets. */
 function tuneOpus(sdp) {
@@ -233,6 +233,7 @@ export function startMic(signal, config) {
     if (!conn) return;
     conns.delete(sid);
     clearTimeout(conn.timer);
+    diag(`[${conn.name}]`, 'closed', sayBye ? '(by this phone)' : '(by the computer or the network)');
     if (sayBye) signal.to(sid, { t: 'bye', hold });
     if (conn.dc) conn.dc.onclose = null;
     conn.pc.onconnectionstatechange = null;
@@ -249,6 +250,8 @@ export function startMic(signal, config) {
 
   async function goLive(conn) {
     conn.live = true;
+    diag(`[${conn.name}]`, 'live: microphone attached');
+    showError(null);
     await conn.sender.replaceTrack(track);
     try {
       const p = conn.sender.getParameters();
@@ -274,13 +277,21 @@ export function startMic(signal, config) {
   async function connect(sid, peer, pairing) {
     closeConn(sid, false);
     const pc = new RTCPeerConnection({ iceServers: config.iceServers ?? [] });
-    const conn = { sid, pid: peer.pid, name: peer.name, pc, dc: null, sender: null, live: false, nonce: null, secret: null, timer: 0 };
+    const conn = { sid, pid: peer.pid, name: peer.name, pc, dc: null, sender: null, live: false, nonce: null, secret: null, timer: 0, stage: 'offer', early: [] };
     conns.set(sid, conn);
+    const tag = `[${peer.name}]`;
+    diag(tag, pairing ? 'connecting (new pairing)' : 'connecting (paired)');
+    watchPeer(pc, tag);
+    pc.addEventListener('iceconnectionstatechange', () => {
+      if (['connected', 'completed'].includes(pc.iceConnectionState) && conn.stage === 'answer') conn.stage = 'network';
+    });
 
     conn.sender = pc.addTransceiver('audio', { direction: 'sendonly' }).sender;
     const dc = (conn.dc = pc.createDataChannel('ctl'));
 
     dc.onopen = async () => {
+      conn.stage = 'channel';
+      diag(tag, 'control channel open');
       const mine = fingerprint(pc.localDescription?.sdp);
       const theirs = fingerprint(pc.remoteDescription?.sdp);
       if (pairing) {
@@ -342,17 +353,38 @@ export function startMic(signal, config) {
       render();
     };
 
-    conn.timer = setTimeout(() => {
-      if (!conn.live) closeConn(conn.sid, true);
+    conn.timer = setTimeout(async () => {
+      if (conn.live || conns.get(conn.sid) !== conn) return;
+      // Say where it got stuck; each stage points at a different culprit.
+      const why = {
+        offer: `${conn.name} didn't answer. Check that its PhoneMic tab is still open, then try again.`,
+        answer: `This phone and ${conn.name} couldn't reach each other over the network. They need to be on the same Wi-Fi/network (not mobile data or a guest network), without a VPN or browser privacy setting blocking local connections.`,
+        network: `Reached ${conn.name}, but the secure channel never opened. Try again.`,
+        channel: `Connected to ${conn.name}, but it didn't confirm the pairing. Try again.`,
+      }[conn.stage];
+      diag(tag, 'gave up after 20 s at stage:', conn.stage);
+      await logRoutes(pc, tag);
+      showError(why);
+      closeConn(conn.sid, true);
     }, 20_000);
 
     render();
     try {
       await pc.setLocalDescription(await pc.createOffer());
       signal.to(conn.sid, { t: 'offer', sdp: pc.localDescription.sdp });
+      diag(tag, 'offer sent');
     } catch (e) {
       console.error(e);
       closeConn(conn.sid, true);
+    }
+  }
+
+  async function addCandidate(conn, candidate) {
+    try {
+      await conn.pc.addIceCandidate(candidate);
+      diag(`[${conn.name}]`, 'remote candidate:', describeCandidate(candidate));
+    } catch (e) {
+      diag(`[${conn.name}]`, 'remote candidate rejected:', describeCandidate(candidate), e.message);
     }
   }
 
@@ -370,11 +402,23 @@ export function startMic(signal, config) {
 
       case 'answer':
         if (!conn || typeof data.sdp !== 'string') return;
-        await conn.pc.setRemoteDescription({ type: 'answer', sdp: tuneOpus(data.sdp) });
+        diag(`[${conn.name}]`, 'answer received');
+        try {
+          await conn.pc.setRemoteDescription({ type: 'answer', sdp: tuneOpus(data.sdp) });
+        } catch (e) {
+          // Some browser didn't like our Opus tuning: the untouched answer still works.
+          diag(`[${conn.name}]`, 'tuned answer rejected:', e.message);
+          await conn.pc.setRemoteDescription({ type: 'answer', sdp: data.sdp });
+        }
+        conn.stage = 'answer';
+        for (const c of conn.early.splice(0)) await addCandidate(conn, c);
         break;
 
       case 'ice':
-        if (conn && data.candidate) await conn.pc.addIceCandidate(data.candidate).catch(() => {});
+        if (!conn || !data.candidate) return;
+        // A candidate can overtake the answer it belongs to; keep it until the answer is in.
+        if (!conn.pc.remoteDescription) conn.early.push(data.candidate);
+        else await addCandidate(conn, data.candidate);
         break;
 
       case 'bye':

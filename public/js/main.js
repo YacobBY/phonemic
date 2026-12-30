@@ -1,4 +1,4 @@
-import { $, store, deviceId, defaultName, isMobile, newRoomCode } from './common.js';
+import { $, store, deviceId, defaultName, isMobile, newRoomCode, diag, diagText } from './common.js';
 import { Signal } from './signal.js';
 import { RelaySignal } from './relay.js';
 import { startMic } from './mic.js';
@@ -33,7 +33,27 @@ function blocked(text) {
   $('blockedText').textContent = text;
 }
 
+function showDiagnostics() {
+  const panel = $('diagPanel');
+  const paint = () => {
+    if (panel.open) $('diagLog').textContent = diagText();
+  };
+  addEventListener('phonemic-diag', paint);
+  panel.addEventListener('toggle', paint);
+  $('diagCopy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(diagText());
+      $('diagCopy').textContent = 'Copied';
+    } catch {
+      $('diagCopy').textContent = 'Select the text below to copy it';
+    }
+    setTimeout(() => ($('diagCopy').textContent = 'Copy'), 2000);
+  });
+}
+
 async function boot() {
+  showDiagnostics();
+  diag('page', location.host + location.pathname, '| role', role, '|', navigator.userAgent);
   $('roleBtn').textContent = role === 'mic' ? 'Use this device as the receiver instead' : 'Use this device as the microphone instead';
   $('roleBtn').addEventListener('click', () => {
     store.set('role', role === 'mic' ? 'pc' : 'mic');
@@ -57,6 +77,9 @@ async function boot() {
   // With PhoneMic's own server behind the page, devices are introduced by it; on a static host
   // (config.json says "relay") they meet through public message brokers instead.
   const signal = config.signaling === 'relay' ? new RelaySignal() : new Signal();
+  diag('signaling:', config.signaling === 'relay' ? 'public relays' : 'own server');
+  signal.addEventListener('status', () => diag('signaling', signal.open ? 'connected' : 'disconnected'));
+  signal.addEventListener('peers', () => diag('devices here:', signal.peers.map((p) => `${p.name} [${p.role}${p.armed ? ', mic on' : ''}]`).join('; ') || 'none'));
   signal.addEventListener('status', () => $('linkDot').classList.toggle('on', signal.open));
   signal.start({
     pid: deviceId(),
